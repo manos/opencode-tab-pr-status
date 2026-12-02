@@ -1,6 +1,6 @@
 {
   "name": "opencode-tab-pr-status",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenCode Desktop V2 plugin that shows colored GitHub PR merge/CI status icons on sidebar tabs with a multi-PR hover popover",
   "author": "Charlie Schluting",
   "keywords": [
