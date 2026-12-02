@@ -132,32 +132,38 @@ export default Plugin.define({
         return cached?.urls ?? []
       }
 
-      try {
-        const merged = new Set<string>(force ? [] : (cached?.urls ?? []))
-        let cursor: string | undefined
-        const maxPages = !force && cached ? 1 : MAX_MESSAGE_PAGES
+      const merged = new Set<string>(force ? [] : (cached?.urls ?? []))
+      let cursor: string | undefined
+      const maxPages = !force && cached ? 1 : MAX_MESSAGE_PAGES
+      let anySuccess = false
 
-        for (let page = 0; page < maxPages; page++) {
-          const response = await server.client.message.list({
-            sessionID: sessionId,
-            limit: 200,
-            order: "desc",
-            ...(cursor ? { cursor } : {}),
-          })
-          for (const url of extractCreatedPrUrlsFromMessages(response.data)) {
+      for (let page = 0; page < maxPages; page++) {
+        try {
+          const response = await server.client.message.list(
+            cursor
+              ? { sessionID: sessionId, limit: 200, cursor }
+              : { sessionID: sessionId, limit: 200, order: "desc" },
+          )
+          anySuccess = true
+          const data = response.data
+          for (const url of extractCreatedPrUrlsFromMessages(data)) {
             merged.add(url)
           }
           const next = response.cursor?.next ?? undefined
-          if (!next) break
+          if (!next || data.length === 0) break
           cursor = next
+        } catch {
+          break
         }
-
-        const urls = [...merged]
-        urlCache.set(key, { urls, fetchedAt: Date.now() })
-        return urls
-      } catch {
-        return cached?.urls ?? []
       }
+
+      if (!anySuccess && cached) {
+        return cached.urls
+      }
+
+      const urls = [...merged]
+      urlCache.set(key, { urls, fetchedAt: Date.now() })
+      return urls
     }
 
     async function refreshAll(force = false): Promise<void> {
