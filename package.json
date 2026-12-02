@@ -1,0 +1,48 @@
+{
+  "name": "opencode-tab-pr-status",
+  "version": "0.1.0",
+  "description": "OpenCode Desktop V2 plugin that shows colored GitHub PR merge/CI status icons on sidebar tabs with a multi-PR hover popover",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-v2",
+    "desktop",
+    "sidebar",
+    "tabs",
+    "github",
+    "pull-request",
+    "git"
+  ],
+  "repository": "github:manos/opencode-tab-pr-status",
+  "homepage": "https://github.com/manos/opencode-tab-pr-status#readme",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "files": [
+    "src",
+    "dist",
+    "assets",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.4.3"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^22.0.0",
+    "solid-js": "^1.9.0",
+    "typescript": "^5.8.0",
+    "vite": "^7.0.0",
+    "vite-plugin-solid": "^2.11.0"
+  }
+}
