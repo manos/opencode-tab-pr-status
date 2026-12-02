@@ -50,7 +50,7 @@ export interface GitHubPrServiceOptions {
   readonly now?: () => number
 }
 
-const DEFAULT_BRANCHES = new Set(["main", "master", "HEAD", ""])
+const DEFAULT_BRANCHES = new Set(["main", "master", "develop", "dev", "trunk", "HEAD", ""])
 
 const PR_FIELDS_GRAPHQL = `
   number
@@ -313,6 +313,16 @@ export class GitHubPrService {
     if (!branchRes.ok) return null
     const branch = branchRes.stdout.trim()
     if (DEFAULT_BRANCHES.has(branch)) return null
+
+    const originHead = await this.runner("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], {
+      cwd: directory,
+      timeoutMs: 3_000,
+      signal,
+    })
+    if (originHead.ok) {
+      const defaultBranch = originHead.stdout.trim().replace(/^origin\//, "")
+      if (defaultBranch && branch === defaultBranch) return null
+    }
 
     const prRes = await this.runner(
       "gh",

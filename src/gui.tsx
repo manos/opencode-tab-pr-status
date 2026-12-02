@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { createEffect, untrack } from "solid-js"
 import { Command, Plugin, SettingsPage, Store, Style } from "@opencode/plugin/gui"
 import { SidebarBadgeController } from "./dom"
-import { extractPrUrlsFromUnknown } from "./pr-parser"
+import { extractCreatedPrUrlsFromMessages } from "./pr-parser"
 import { TabPrStatusRpc } from "./rpc"
 import css from "./styles.css?inline"
 import type { SessionPrQuery, SessionPrStatus } from "./types"
@@ -19,12 +19,13 @@ interface CachedSessionUrls {
 
 const POLL_INTERVAL_MS = 60_000
 const MESSAGE_SCAN_TTL_MS = 120_000
+const MAX_MESSAGE_PAGES = 5
 
 export default Plugin.define({
   stores: {
     prefs: Store.global(Prefs, {
       enabled: true,
-      includeBranchPr: true,
+      includeBranchPr: false,
     }),
   },
   i18n: {
@@ -32,10 +33,10 @@ export default Plugin.define({
       "settings.section": "Tab PR status",
       "settings.enabled.title": "Show PR status on sidebar tabs",
       "settings.enabled.description":
-        "Display a colored GitHub pull request icon (and count when >1) at the right edge of each sidebar tab",
-      "settings.branch.title": "Include current branch PR",
+        "Display a colored GitHub pull request icon (and count when >1) at the right edge of each sidebar tab for PRs created in the session",
+      "settings.branch.title": "Also include current branch PR",
       "settings.branch.description":
-        "Also detect the PR for each tab's checked-out Git branch in addition to PR links mentioned in the session",
+        "Also show the PR for each tab's checked-out non-default Git branch even if it was not created in this session",
       "command.refresh": "Refresh tab PR status",
     },
   },
@@ -132,12 +133,26 @@ export default Plugin.define({
       }
 
       try {
-        const response = await server.client.message.list({
-          sessionID: sessionId,
-          limit: 200,
-          order: "desc",
-        })
-        const urls = extractPrUrlsFromUnknown(response.data)
+        const merged = new Set<string>(force ? [] : (cached?.urls ?? []))
+        let cursor: string | undefined
+        const maxPages = !force && cached ? 1 : MAX_MESSAGE_PAGES
+
+        for (let page = 0; page < maxPages; page++) {
+          const response = await server.client.message.list({
+            sessionID: sessionId,
+            limit: 200,
+            order: "desc",
+            ...(cursor ? { cursor } : {}),
+          })
+          for (const url of extractCreatedPrUrlsFromMessages(response.data)) {
+            merged.add(url)
+          }
+          const next = response.cursor?.next ?? undefined
+          if (!next) break
+          cursor = next
+        }
+
+        const urls = [...merged]
         urlCache.set(key, { urls, fetchedAt: Date.now() })
         return urls
       } catch {

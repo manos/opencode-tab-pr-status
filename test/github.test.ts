@@ -105,7 +105,11 @@ describe("GitHubPrService", () => {
       calls.push(`${cmd} ${args.join(" ")} @${cwd ?? ""}`)
       if (cmd === "git" && args.includes("rev-parse")) {
         if (cwd === "/repos/on-main") return { ok: true, stdout: "main\n", stderr: "" }
+        if (cwd === "/repos/on-develop") return { ok: true, stdout: "develop\n", stderr: "" }
         return { ok: true, stdout: "feat/retry\n", stderr: "" }
+      }
+      if (cmd === "git" && args.includes("symbolic-ref")) {
+        return { ok: false, stdout: "", stderr: "" }
       }
       if (cmd === "gh" && args[0] === "pr" && args[1] === "list") {
         return {
@@ -136,12 +140,14 @@ describe("GitHubPrService", () => {
     const res = await svc.resolveSessions(
       [
         { sessionId: "ses_main", directory: "/repos/on-main", prUrls: [] },
+        { sessionId: "ses_develop", directory: "/repos/on-develop", prUrls: [] },
         { sessionId: "ses_feat", directory: "/repos/on-feat", prUrls: [] },
       ],
       { includeBranchPr: true },
     )
 
     expect(res.ses_main).toEqual({ sessionId: "ses_main", aggregateState: null, prs: [] })
+    expect(res.ses_develop).toEqual({ sessionId: "ses_develop", aggregateState: null, prs: [] })
     expect(res.ses_feat.aggregateState).toBe("merged")
     expect(res.ses_feat.prs).toHaveLength(1)
     expect(res.ses_feat.prs[0].owner).toBe("acme")

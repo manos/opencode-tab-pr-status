@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test"
 import {
   aggregatePrState,
   classifyPrState,
+  extractCreatedPrUrlsFromMessages,
   extractPrRefsFromText,
   extractPrUrlsFromUnknown,
   extractSessionIdFromHref,
+  isPrCreateShellCommand,
   parsePrUrl,
 } from "../src/pr-parser"
 
@@ -159,5 +161,102 @@ describe("extractSessionIdFromHref", () => {
     )
     expect(extractSessionIdFromHref("/draft/123")).toBeNull()
     expect(extractSessionIdFromHref(null)).toBeNull()
+  })
+})
+
+describe("isPrCreateShellCommand & extractCreatedPrUrlsFromMessages", () => {
+  test("recognizes actual PR-creation shell commands and rejects inspection/quoted mentions", () => {
+    expect(isPrCreateShellCommand("gh pr create --fill")).toBe(true)
+    expect(isPrCreateShellCommand("git push -u origin feat && gh pr create --title 'Fix'")).toBe(true)
+    expect(isPrCreateShellCommand("GH_HOST=github.com gh pr create --draft")).toBe(true)
+    expect(isPrCreateShellCommand("gt submit --no-interactive")).toBe(true)
+
+    expect(isPrCreateShellCommand("gh pr list --state open")).toBe(false)
+    expect(isPrCreateShellCommand("gh pr view 1788 --repo org/repo")).toBe(false)
+    expect(isPrCreateShellCommand('python3 -c "re.search(r\'gh pr create\', cmd)"')).toBe(false)
+    expect(isPrCreateShellCommand("grep 'gh pr create' src/parser.ts")).toBe(false)
+  })
+
+  test("extracts only PRs created in the session, ignoring gh pr list/view and prose links", () => {
+    const messages = [
+      {
+        type: "user",
+        text: "Please look at https://github.com/acme/repo/pull/100 for inspiration",
+      },
+      {
+        type: "assistant",
+        content: [
+          {
+            type: "text",
+            text: "Checking existing PR https://github.com/acme/repo/pull/101 and https://github.com/acme/repo/pull/102",
+          },
+          {
+            type: "tool",
+            name: "shell",
+            state: {
+              status: "completed",
+              input: { command: "gh pr list --repo acme/repo --json url" },
+              content: [
+                {
+                  type: "text",
+                  text: "https://github.com/acme/repo/pull/103\nhttps://github.com/acme/repo/pull/104",
+                },
+              ],
+              metadata: { exit: 0 },
+            },
+          },
+          {
+            type: "tool",
+            name: "shell",
+            state: {
+              status: "completed",
+              input: { command: "gh pr view 105 --repo acme/repo" },
+              content: [{ type: "text", text: "https://github.com/acme/repo/pull/105" }],
+              metadata: { exit: 0 },
+            },
+          },
+          {
+            type: "tool",
+            name: "shell",
+            state: {
+              status: "completed",
+              input: { command: "gh pr create --repo acme/repo --title 'Fix bug'" },
+              content: [{ type: "text", text: "https://github.com/acme/repo/pull/201\n" }],
+              metadata: { exit: 0 },
+            },
+          },
+          {
+            type: "tool",
+            name: "shell",
+            state: {
+              status: "completed",
+              input: { command: "gh pr create --repo acme/repo --title 'Failed attempt'" },
+              content: [{ type: "text", text: "already exists: https://github.com/acme/repo/pull/999" }],
+              metadata: { exit: 1 },
+            },
+          },
+          {
+            type: "tool",
+            name: "github_create_pull_request",
+            state: {
+              status: "completed",
+              input: { title: "Second PR" },
+              content: [{ type: "text", text: '{"html_url":"https://github.com/acme/repo/pull/202"}' }],
+            },
+          },
+        ],
+      },
+      {
+        type: "shell",
+        command: "gh pr create --fill",
+        output: "https://github.com/acme/other/pull/303\n",
+      },
+    ]
+
+    expect(extractCreatedPrUrlsFromMessages(messages)).toEqual([
+      "https://github.com/acme/repo/pull/201",
+      "https://github.com/acme/repo/pull/202",
+      "https://github.com/acme/other/pull/303",
+    ])
   })
 })

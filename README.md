@@ -10,7 +10,7 @@ OpenCode Desktop V2 plugin that adds a colored GitHub pull request status icon (
 
 - **Right-edge sidebar badge:** Places a compact GitHub PR/merge icon at the far right of each vertical sidebar tab, fading the tab title cleanly before the icon and shifting neatly left of the unread dot or close button on hover.
 - **Multi-PR count & hover popover:** When a session has more than one PR, displays the count next to the icon. Hovering opens a popover listing each PR's title, colored status, `owner/repo #number`, and `+additions -deletions`. Click any PR (or click a single-PR badge) to open it on GitHub.
-- **Session + branch discovery:** Combines GitHub PR URLs referenced or created in the session's messages with any PR for the tab's checked-out Git branch (skipping `main` / `master`), batched via `gh api graphql` and cached on the server.
+- **Session-scoped discovery:** Tracks GitHub PRs actually created in each session (`gh pr create`, `gt submit`, GitHub MCP `create_pull_request`), ignoring PRs merely viewed, listed, or mentioned in chat. Optionally also includes the checked-out non-default branch's PR (off by default in Settings). Batched via `gh api graphql` and cached on the server.
 - **Priority colors:**
   - **Red:** Failing CI checks, merge conflicts, or changes requested
   - **Yellow:** CI checks running / pending

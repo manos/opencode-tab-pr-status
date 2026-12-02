@@ -232,3 +232,111 @@ export function extractSessionIdFromHref(href: string | null): string | null {
     return match[1]
   }
 }
+
+const PR_CREATE_SHELL_REGEX =
+  /(?:^|[\n;&|(])\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"[^"]*"|\S+)\s+)*(?:gh\s+pr\s+create\b|gh\s+api\b[^\n;|&]*\/pulls\b[^\n;|&]*(?:-X\s*POST|--method[=\s]+POST|-f\b|-F\b)|gt\s+(?:submit|ss)\b|hub\s+pull-request\b)/
+
+const PR_CREATE_TOOL_NAME_REGEX =
+  /(?:^|[_.:/-])(?:create[_-]?pull[_-]?request|createPullRequest|create[_-]?pr|open[_-]?pull[_-]?request)$/i
+
+const PR_CREATE_CODE_REGEX = /\.(?:create_pull_request|createPullRequest|create_pr)\s*\(/
+
+export function isPrCreateShellCommand(command: string): boolean {
+  return PR_CREATE_SHELL_REGEX.test(command)
+}
+
+function getRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+}
+
+function isSuccessfulToolState(state: Record<string, unknown>): boolean {
+  const status = typeof state.status === "string" ? state.status.toLowerCase() : null
+  if (status && status !== "completed" && status !== "success" && status !== "succeeded") {
+    return false
+  }
+  const meta = getRecord(state.metadata)
+  if (meta && typeof meta.exit === "number" && meta.exit !== 0) {
+    return false
+  }
+  return true
+}
+
+/**
+ * Extracts GitHub PR URLs that were created during a session (e.g., via `gh pr create`,
+ * `gt submit`, or a GitHub MCP `create_pull_request` tool call), ignoring PRs merely
+ * viewed, listed, or discussed in prose.
+ */
+export function extractCreatedPrUrlsFromMessages(messages: unknown, maxUrls = 40): string[] {
+  if (!Array.isArray(messages)) return []
+
+  const seen = new Set<string>()
+  const urls: string[] = []
+
+  const collectFrom = (payload: unknown) => {
+    for (const url of extractPrUrlsFromUnknown(payload, maxUrls)) {
+      const ref = parsePrUrl(url)
+      if (!ref) continue
+      const key = prRefKey(ref)
+      if (seen.has(key)) continue
+      seen.add(key)
+      urls.push(prRefToUrl(ref))
+      if (urls.length >= maxUrls) break
+    }
+  }
+
+  for (const rawMsg of messages) {
+    if (urls.length >= maxUrls) break
+    const msg = getRecord(rawMsg)
+    if (!msg) continue
+
+    // Direct shell message (user `!gh pr create ...`)
+    if (msg.type === "shell" && typeof msg.command === "string" && isPrCreateShellCommand(msg.command)) {
+      if (typeof msg.exit === "number" && msg.exit !== 0) continue
+      collectFrom(msg.output ?? msg.content ?? msg.text)
+      continue
+    }
+
+    const blocks = Array.isArray(msg.content) ? msg.content : Array.isArray(msg.parts) ? msg.parts : null
+    if (!blocks) continue
+
+    for (const rawBlock of blocks) {
+      if (urls.length >= maxUrls) break
+      const block = getRecord(rawBlock)
+      if (!block || block.type !== "tool") continue
+
+      const toolName =
+        typeof block.name === "string"
+          ? block.name
+          : typeof block.tool === "string"
+            ? block.tool
+            : ""
+      const state = getRecord(block.state)
+      if (!state || !isSuccessfulToolState(state)) continue
+
+      const input = getRecord(state.input)
+      const output = state.content ?? state.output
+
+      if (toolName === "shell" || toolName === "bash") {
+        const command = typeof input?.command === "string" ? input.command : ""
+        if (isPrCreateShellCommand(command)) {
+          collectFrom(output)
+        }
+        continue
+      }
+
+      if (PR_CREATE_TOOL_NAME_REGEX.test(toolName)) {
+        collectFrom(output)
+        continue
+      }
+
+      if (toolName === "execute") {
+        const code = typeof input?.code === "string" ? input.code : ""
+        if (PR_CREATE_CODE_REGEX.test(code)) {
+          collectFrom(output)
+        }
+      }
+    }
+  }
+
+  return urls
+}
