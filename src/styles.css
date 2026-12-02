@@ -116,6 +116,7 @@
   max-width: calc(100vw - 24px);
   max-height: min(380px, calc(100vh - 24px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border-radius: 10px;
   background: var(--v2-background-bg-layer-01, var(--v2-background-bg-base, #1e1e21));

@@ -28,6 +28,12 @@ OpenCode Desktop V2 plugin that adds a colored GitHub pull request status icon (
 ## Install
 
 ```sh
+opencode plugin add opencode-tab-pr-status
+```
+
+Or install directly from GitHub:
+
+```sh
 opencode plugin add github:manos/opencode-tab-pr-status
 ```
 

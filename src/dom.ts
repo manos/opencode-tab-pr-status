@@ -46,6 +46,17 @@ function statusSignature(status: SessionPrStatus): string {
   return `${status.aggregateState ?? ""}|${prs}`
 }
 
+export function shouldHidePopoverOnScroll(
+  popover: Pick<Node, "contains"> | null,
+  target: EventTarget | null,
+): boolean {
+  if (!popover) return false
+  if (target && (target === (popover as unknown) || popover.contains(target as Node))) {
+    return false
+  }
+  return true
+}
+
 export class SidebarBadgeController {
   private statuses = new Map<string, SessionPrStatus>()
   private observer: MutationObserver | null = null
@@ -60,8 +71,10 @@ export class SidebarBadgeController {
     if (event.key === "Escape") this.hidePopoverNow()
   }
 
-  private readonly onWindowScroll = () => {
-    if (this.popoverEl) this.hidePopoverNow()
+  private readonly onWindowScroll = (event: Event) => {
+    if (shouldHidePopoverOnScroll(this.popoverEl, event.target)) {
+      this.hidePopoverNow()
+    }
   }
 
   constructor(options: { readonly openExternal: (url: string) => void }) {
